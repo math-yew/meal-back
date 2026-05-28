@@ -334,6 +334,38 @@ app.get('/meal-plans/:id/grocery-list', requireAuth, async (req, res) => {
     }
 });
 
+// UPDATE a Meal Plan
+app.put('/meal-plans/:id', requireAuth, async (req, res) => {
+    try {
+        const plan = await MealPlan.findOne({ where: { id: req.params.id, user_id: req.user.id } });
+        if (!plan) return res.status(404).json({ error: "Meal plan not found" });
+
+        const { name, recipe_ids } = req.body;
+        await plan.update({ name });
+
+        // Sequelize's setRecipes automatically removes old links and adds the new ones!
+        if (recipe_ids) {
+            await plan.setRecipes(recipe_ids); 
+        }
+        res.json(plan);
+    } catch (err) {
+        res.status(500).json({ error: err.message });
+    }
+});
+
+// DELETE a Meal Plan
+app.delete('/meal-plans/:id', requireAuth, async (req, res) => {
+    try {
+        const plan = await MealPlan.findOne({ where: { id: req.params.id, user_id: req.user.id } });
+        if (!plan) return res.status(404).json({ error: "Meal plan not found" });
+
+        await plan.destroy(); 
+        res.status(204).send();
+    } catch (err) {
+        res.status(500).json({ error: err.message });
+    }
+});
+
 app.get('/', (req, res) => {
     res.sendFile(path.join(__dirname, 'index.html'));
 });

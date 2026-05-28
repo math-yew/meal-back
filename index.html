@@ -34,6 +34,8 @@
             const [view, setView] = useState('loading'); // 'loading', 'login', 'list', 'add', 'edit', 'details'
             const [selectedRecipe, setSelectedRecipe] = useState(null);
             const [loadingRecipes, setLoadingRecipes] = useState(true);
+            // Add this right below your other useState hooks inside App:
+            const [selectedMealPlan, setSelectedMealPlan] = useState(null);
 
             // 1. Check if user is already logged in on page load
             useEffect(() => {
@@ -169,8 +171,17 @@
                     </header>
 
                     {view === 'list' && <RecipeList recipes={recipes} loading={loadingRecipes} onViewDetail={(id) => loadFullRecipe(id, 'details')} />}
-                    {view === 'meal_plans' && <MealPlanList onCreateNew={() => setView('add_meal_plan')} />}
-                    {view === 'add_meal_plan' && <MealPlanForm recipes={recipes} onSave={() => setView('meal_plans')} onCancel={() => setView('meal_plans')} />}
+                    {view === 'meal_plans' && <MealPlanList 
+                        onCreateNew={() => { setSelectedMealPlan(null); setView('meal_plan_form'); }} 
+                        onEdit={(plan) => { setSelectedMealPlan(plan); setView('meal_plan_form'); }} 
+                    />}
+
+                    {view === 'meal_plan_form' && <MealPlanForm 
+                        recipes={recipes} 
+                        initialData={selectedMealPlan} 
+                        onSave={() => setView('meal_plans')} 
+                        onCancel={() => setView('meal_plans')} 
+                    />}
                     {view === 'details' && selectedRecipe && <RecipeDetail recipe={selectedRecipe} onBack={() => setView('list')} onEdit={() => setView('edit')} onDelete={handleDelete} />}
                     {(view === 'add' || view === 'edit') && <RecipeForm initialData={selectedRecipe} onSave={handleSave} onCancel={() => setView('list')} />}
                 </div>
@@ -320,9 +331,11 @@
                                 <h3 className="text-lg font-bold mb-4 text-orange-600 uppercase tracking-widest">Ingredients</h3>
                                 <ul className="space-y-3">
                                     {recipe.RecipeIngredients?.map((ri, i) => (
-                                        <li key={i} className="flex justify-between border-b pb-2 border-gray-100">
+                                        <li key={i} className="border-b pb-2 border-gray-100 text-gray-800">
+                                            <span className="font-bold text-orange-600 mr-2">
+                                                {ri.amount} {ri.Unit?.name || ''}
+                                            </span>
                                             <span className="font-medium">{ri.Ingredient?.name}</span>
-                                            <span className="text-gray-500">{ri.amount} {ri.Unit?.name || ''}</span>
                                         </li>
                                     ))}
                                 </ul>
@@ -407,10 +420,13 @@
                             <div className="space-y-3">
                                 {ingredients.map((ing, i) => (
                                     <div key={i} className="flex gap-2">
-                                        <input placeholder="Ingredient" className="flex-1 border p-2 rounded-lg text-sm" value={ing.name} onChange={e => updateIngredient(i, 'name', e.target.value)} />
-                                        <input placeholder="Qty" className="w-16 border p-2 rounded-lg text-sm" value={ing.amount} onChange={e => updateIngredient(i, 'amount', e.target.value)} />
-                                        <input placeholder="Unit" className="w-16 border p-2 rounded-lg text-sm" value={ing.unit} onChange={e => updateIngredient(i, 'unit', e.target.value)} />
-                                        <button type="button" onClick={() => removeIngredient(i)} className="text-red-400 font-bold text-lg px-2">×</button>
+                                        <input placeholder="Qty" className="w-16 border p-2 rounded-lg text-sm focus:ring-2 focus:ring-orange-500 outline-none" 
+                                            value={ing.amount} onChange={e => updateIngredient(i, 'amount', e.target.value)} />
+                                        <input placeholder="Unit" className="w-20 border p-2 rounded-lg text-sm focus:ring-2 focus:ring-orange-500 outline-none" 
+                                            value={ing.unit} onChange={e => updateIngredient(i, 'unit', e.target.value)} />
+                                        <input placeholder="Ingredient Name" className="flex-1 border p-2 rounded-lg text-sm focus:ring-2 focus:ring-orange-500 outline-none" 
+                                            value={ing.name} onChange={e => updateIngredient(i, 'name', e.target.value)} />
+                                        <button type="button" onClick={() => removeIngredient(i)} className="text-red-400 font-bold text-lg px-2 hover:text-red-600">×</button>
                                     </div>
                                 ))}
                             </div>
@@ -429,116 +445,159 @@
             );
         };
 
-        const MealPlanList = ({ onCreateNew }) => {
-            const [plans, setPlans] = useState([]);
-            const [groceryList, setGroceryList] = useState(null);
-            const [activePlanName, setActivePlanName] = useState("");
+        const MealPlanList = ({ onCreateNew, onEdit }) => {
+        const [plans, setPlans] = useState([]);
+        const [groceryList, setGroceryList] = useState(null);
+        const [activePlanName, setActivePlanName] = useState("");
 
-            useEffect(() => { fetchPlans(); }, []);
+        useEffect(() => { fetchPlans(); }, []);
 
-            const fetchPlans = async () => {
-                const res = await fetch(`${API_URL}/meal-plans`, { credentials: 'include' });
-                if (res.ok) setPlans(await res.json());
-            };
-
-            const generateGroceryList = async (plan) => {
-                const res = await fetch(`${API_URL}/meal-plans/${plan.id}/grocery-list`, { credentials: 'include' });
-                if (res.ok) {
-                    setGroceryList(await res.json());
-                    setActivePlanName(plan.name);
-                }
-            };
-
-            if (groceryList) {
-                return (
-                    <div className="bg-white p-8 rounded-3xl shadow-xl border">
-                        <button onClick={() => setGroceryList(null)} className="text-gray-400 hover:text-gray-600 mb-6 flex items-center gap-2">
-                            ← Back to Lists
-                        </button>
-                        <h2 className="text-3xl font-bold mb-6 text-orange-600">Grocery List: {activePlanName}</h2>
-                        <ul className="space-y-2">
-                            {groceryList.map((item, i) => (
-                                <li key={i} className="flex justify-between border-b pb-2">
-                                    <span className="font-medium text-lg">{item.name}</span>
-                                    <span className="text-gray-600 font-bold">{item.amount} {item.unit}</span>
-                                </li>
-                            ))}
-                        </ul>
-                    </div>
-                );
-            }
-
-            return (
-                <div>
-                    <div className="flex justify-between items-center mb-6">
-                        <h2 className="text-2xl font-bold">Your Meal Lists</h2>
-                        <button onClick={onCreateNew} className="bg-orange-500 text-white px-4 py-2 rounded-xl font-bold hover:bg-orange-600 transition">
-                            + Create List
-                        </button>
-                    </div>
-                    <div className="grid md:grid-cols-2 gap-4">
-                        {plans.map(plan => (
-                            <div key={plan.id} className="bg-white p-6 rounded-2xl shadow-sm border flex flex-col justify-between">
-                                <div>
-                                    <h3 className="text-xl font-bold mb-2">{plan.name}</h3>
-                                    <p className="text-sm text-gray-500 mb-4">{plan.Recipes.length} recipes included</p>
-                                </div>
-                                <button onClick={() => generateGroceryList(plan)} className="w-full bg-green-50 text-green-700 py-2 rounded-lg font-bold hover:bg-green-100 transition">
-                                    🛒 Generate Grocery List
-                                </button>
-                            </div>
-                        ))}
-                    </div>
-                </div>
-            );
+        const fetchPlans = async () => {
+            const res = await fetch(`${API_URL}/meal-plans`, { credentials: 'include' });
+            if (res.ok) setPlans(await res.json());
         };
 
-        const MealPlanForm = ({ recipes, onSave, onCancel }) => {
-            const [name, setName] = useState('');
-            const [selectedRecipes, setSelectedRecipes] = useState([]);
+        const handleDelete = async (id) => {
+            if (!confirm("Are you sure you want to delete this list?")) return;
+            try {
+                const response = await fetch(`${API_URL}/meal-plans/${id}`, { method: 'DELETE', credentials: 'include' });
+                if (response.ok) fetchPlans();
+            } catch (err) {
+                alert("Failed to delete list.");
+            }
+        };
 
-            const toggleRecipe = (id) => {
-                if (selectedRecipes.includes(id)) {
-                    setSelectedRecipes(selectedRecipes.filter(rId => rId !== id));
-                } else {
-                    setSelectedRecipes([...selectedRecipes, id]);
-                }
-            };
+        const generateGroceryList = async (plan) => {
+            const res = await fetch(`${API_URL}/meal-plans/${plan.id}/grocery-list`, { credentials: 'include' });
+            if (res.ok) {
+                setGroceryList(await res.json());
+                setActivePlanName(plan.name);
+            }
+        };
 
-            const handleSubmit = async (e) => {
-                e.preventDefault();
-                const res = await fetch(`${API_URL}/meal-plans`, {
-                    method: 'POST',
+        if (groceryList) {
+            return (
+                <div className="bg-white p-8 rounded-3xl shadow-xl border">
+                    <button onClick={() => setGroceryList(null)} className="text-gray-400 hover:text-gray-600 mb-6 flex items-center gap-2">
+                        ← Back to Lists
+                    </button>
+                    <div className="flex justify-between items-center mb-8 border-b pb-4">
+                        <h2 className="text-3xl font-bold text-orange-600">Grocery List: {activePlanName}</h2>
+                        <button onClick={() => window.print()} className="bg-gray-100 text-gray-700 px-4 py-2 rounded-lg font-bold hover:bg-gray-200 hidden md:block">
+                            🖨️ Print List
+                        </button>
+                    </div>
+                    {/* 3-COLUMN LAYOUT APPLIED HERE */}
+                    <ul className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-x-8 gap-y-4">
+                        {groceryList.map((item, i) => (
+                            <li key={i} className="border-b pb-2 border-gray-100 text-gray-800 flex items-start gap-2">
+                                <input type="checkbox" className="mt-1 w-4 h-4 accent-orange-500 rounded cursor-pointer" />
+                                <div>
+                                    <span className="font-bold text-orange-600 mr-2">{item.amount} {item.unit}</span>
+                                    <span className="font-medium">{item.name}</span>
+                                </div>
+                            </li>
+                        ))}
+                    </ul>
+                </div>
+            );
+        }
+
+        return (
+            <div>
+                <div className="flex justify-between items-center mb-6">
+                    <h2 className="text-2xl font-bold">Your Meal Lists</h2>
+                    <button onClick={onCreateNew} className="bg-orange-500 text-white px-4 py-2 rounded-xl font-bold hover:bg-orange-600 transition shadow-lg">
+                        + Create List
+                    </button>
+                </div>
+                {plans.length === 0 && <div className="text-center py-12 bg-white rounded-xl border-2 border-dashed">No lists yet. Create one!</div>}
+                <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
+                    {plans.map(plan => (
+                        <div key={plan.id} className="bg-white p-6 rounded-2xl shadow-sm border flex flex-col justify-between hover:shadow-lg transition">
+                            <div>
+                                <h3 className="text-xl font-bold mb-1 text-gray-800">{plan.name}</h3>
+                                <p className="text-sm text-gray-500 mb-6">{plan.Recipes?.length || 0} recipes included</p>
+                            </div>
+                            <div className="flex flex-col gap-2 mt-auto">
+                                <button onClick={() => generateGroceryList(plan)} className="w-full bg-green-50 text-green-700 py-2 rounded-lg font-bold hover:bg-green-100 transition">
+                                    🛒 Grocery List
+                                </button>
+                                <div className="flex gap-2">
+                                    <button onClick={() => onEdit(plan)} className="flex-1 bg-blue-50 text-blue-600 py-2 rounded-lg font-bold hover:bg-blue-100 transition">
+                                        Edit
+                                    </button>
+                                    <button onClick={() => handleDelete(plan.id)} className="flex-1 bg-red-50 text-red-600 py-2 rounded-lg font-bold hover:bg-red-100 transition">
+                                        Delete
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    ))}
+                </div>
+            </div>
+        );
+    };
+
+        const MealPlanForm = ({ recipes, onSave, onCancel, initialData }) => {
+        // Populate form if we are editing
+        const [name, setName] = useState(initialData?.name || '');
+        const [selectedRecipes, setSelectedRecipes] = useState(
+            initialData?.Recipes?.map(r => r.id) || []
+        );
+
+        const toggleRecipe = (id) => {
+            if (selectedRecipes.includes(id)) {
+                setSelectedRecipes(selectedRecipes.filter(rId => rId !== id));
+            } else {
+                setSelectedRecipes([...selectedRecipes, id]);
+            }
+        };
+
+        const handleSubmit = async (e) => {
+            e.preventDefault();
+            
+            // Determine if we are creating or editing
+            const method = initialData ? 'PUT' : 'POST';
+            const url = initialData ? `${API_URL}/meal-plans/${initialData.id}` : `${API_URL}/meal-plans`;
+
+            try {
+                const res = await fetch(url, {
+                    method: method,
                     headers: { 'Content-Type': 'application/json' },
                     credentials: 'include',
                     body: JSON.stringify({ name, recipe_ids: selectedRecipes })
                 });
                 if (res.ok) onSave();
-            };
-
-            return (
-                <form onSubmit={handleSubmit} className="bg-white p-8 rounded-3xl shadow-xl border">
-                    <h2 className="text-2xl font-bold mb-6">Create New Meal List</h2>
-                    <input required placeholder="List Name (e.g. Camping Trip, Next Week)" className="w-full border rounded-xl p-3 mb-6 outline-none focus:ring-2 focus:ring-orange-500" value={name} onChange={e => setName(e.target.value)} />
-                    
-                    <h3 className="font-bold text-gray-700 mb-3">Select Recipes to Include:</h3>
-                    <div className="grid grid-cols-2 gap-3 mb-8 h-64 overflow-y-auto p-2 border rounded-xl bg-gray-50">
-                        {recipes.map(r => (
-                            <label key={r.id} className="flex items-center gap-3 p-3 bg-white rounded-lg shadow-sm cursor-pointer hover:bg-gray-50">
-                                <input type="checkbox" checked={selectedRecipes.includes(r.id)} onChange={() => toggleRecipe(r.id)} className="w-5 h-5 accent-orange-500" />
-                                <span className="font-medium">{r.title}</span>
-                            </label>
-                        ))}
-                    </div>
-                    
-                    <div className="flex gap-4">
-                        <button type="submit" className="flex-1 bg-orange-600 text-white py-3 rounded-xl font-bold hover:bg-orange-700 transition">Save List</button>
-                        <button type="button" onClick={onCancel} className="px-6 bg-gray-100 text-gray-500 rounded-xl font-bold hover:bg-gray-200 transition">Cancel</button>
-                    </div>
-                </form>
-            );
+            } catch (err) {
+                alert("Failed to save meal list.");
+            }
         };
 
+        return (
+            <form onSubmit={handleSubmit} className="bg-white p-8 rounded-3xl shadow-xl border">
+                <h2 className="text-2xl font-bold mb-6">{initialData ? 'Edit Meal List' : 'Create New Meal List'}</h2>
+                <input required placeholder="List Name (e.g. Camping Trip, Next Week)" className="w-full border rounded-xl p-3 mb-6 outline-none focus:ring-2 focus:ring-orange-500" value={name} onChange={e => setName(e.target.value)} />
+                
+                <h3 className="font-bold text-gray-700 mb-3">Select Recipes to Include:</h3>
+                <div className="grid md:grid-cols-2 gap-3 mb-8 h-64 overflow-y-auto p-4 border rounded-xl bg-gray-50">
+                    {recipes.map(r => (
+                        <label key={r.id} className="flex items-center gap-3 p-3 bg-white rounded-lg shadow-sm cursor-pointer hover:bg-orange-50 border border-transparent hover:border-orange-100 transition">
+                            <input type="checkbox" checked={selectedRecipes.includes(r.id)} onChange={() => toggleRecipe(r.id)} className="w-5 h-5 accent-orange-500 rounded" />
+                            <span className="font-medium text-gray-800">{r.title}</span>
+                        </label>
+                    ))}
+                </div>
+                
+                <div className="flex gap-4">
+                    <button type="submit" className="flex-1 bg-orange-600 text-white py-3 rounded-xl font-bold hover:bg-orange-700 transition shadow-lg">
+                        {initialData ? 'Save Changes' : 'Save List'}
+                    </button>
+                    <button type="button" onClick={onCancel} className="px-8 bg-gray-100 text-gray-500 rounded-xl font-bold hover:bg-gray-200 transition">Cancel</button>
+                </div>
+            </form>
+        );
+    };
         const root = ReactDOM.createRoot(document.getElementById('root'));
         root.render(<App />);
     </script>
