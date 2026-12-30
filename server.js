@@ -107,9 +107,8 @@ RecipeIngredient.belongsTo(Modifier, { foreignKey: 'modifier_id' });
 User.hasMany(Recipe, { foreignKey: 'user_id' });
 Recipe.belongsTo(User, { foreignKey: 'user_id' });
 
-// You can keep belongsToMany for convenience, but the above rules the nested queries
-Recipe.belongsToMany(Ingredient, { through: RecipeIngredient, foreignKey: 'recipe_id' });
-Ingredient.belongsToMany(Recipe, { through: RecipeIngredient, foreignKey: 'ingredient_id' });
+// Don't add Recipe.belongsToMany(Ingredient): it would replace RecipeIngredient's id with a
+// (recipe, ingredient) key, so a recipe could not list the same ingredient twice.
 
 // Initialize Auth
 const { router: authRouter, passport } = setupAuth(User);
@@ -316,6 +315,9 @@ app.get('/meal-plans', requireAuth, async (req, res) => {
     }
 });
 
+// Drops ids of recipes the user doesn't own, so a grocery list can't expose them
+const findOwnRecipes = (ids, userId) => Recipe.findAll({ where: { id: ids, user_id: userId } });
+
 // Create a new Meal Plan
 app.post('/meal-plans', requireAuth, async (req, res) => {
     try {
@@ -324,7 +326,7 @@ app.post('/meal-plans', requireAuth, async (req, res) => {
         
         // Sequelize makes it easy to bulk-insert junction table rows
         if (recipe_ids && recipe_ids.length > 0) {
-            await plan.addRecipes(recipe_ids); 
+            await plan.addRecipes(await findOwnRecipes(recipe_ids, req.user.id)); 
         }
         res.status(201).json(plan);
     } catch (err) {
@@ -385,7 +387,7 @@ app.put('/meal-plans/:id', requireAuth, async (req, res) => {
 
         // Sequelize's setRecipes automatically removes old links and adds the new ones!
         if (recipe_ids) {
-            await plan.setRecipes(recipe_ids); 
+            await plan.setRecipes(await findOwnRecipes(recipe_ids, req.user.id)); 
         }
         res.json(plan);
     } catch (err) {

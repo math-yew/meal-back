@@ -81,6 +81,20 @@ test('add, view, edit and delete a recipe', async ({ page }) => {
     await expect(page.getByText('No recipes found.')).toBeVisible();
 });
 
+test('a recipe that fails to load shows an error and stays on the list', async ({ page }) => {
+    await signUp(page);
+    await addRecipe(page, 'Pancakes', [{ name: 'flour' }]);
+    await page.route(/\/recipes\/\d+$/, route => route.fulfill({ status: 500, json: { error: 'Unknown column' } }));
+
+    const alert = page.waitForEvent('dialog');
+    const click = button(page, 'View Full Details').click();
+    const dialog = await alert;
+    expect(dialog.message()).toBe('Could not load recipe details.');
+    await dialog.accept();
+    await click;
+    await expect(button(page, 'View Full Details')).toBeVisible();
+});
+
 test('an ingredient with a quantity but no name blocks saving', async ({ page }) => {
     await signUp(page);
     await button(page, '+ New Recipe').click();

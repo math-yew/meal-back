@@ -60,6 +60,20 @@ test("users cannot see or change each other's meal plans", async () => {
     assert.deepEqual((await listPlans(alice)).map(p => p.name), ['Private']);
 });
 
+test("another user's recipe cannot be added to a meal plan", async () => {
+    const alice = await registerUser('alice');
+    const bob = await registerUser('bob');
+    const secret = await createRecipe(alice, 'Secret sauce', [{ name: 'love', amount: '1' }]);
+    const soup = await createRecipe(bob, 'Soup');
+
+    const id = await createPlan(bob, 'Week', [secret, soup]);
+    assert.deepEqual(await listPlans(bob), [{ name: 'Week', recipes: ['Soup'] }]);
+
+    await bob.put(`/meal-plans/${id}`).send({ name: 'Week', recipe_ids: [secret, soup] }).expect(200);
+    assert.deepEqual(await listPlans(bob), [{ name: 'Week', recipes: ['Soup'] }]);
+    assert.deepEqual((await bob.get(`/meal-plans/${id}/grocery-list`).expect(200)).body, []);
+});
+
 test('the grocery list totals matching units and keeps different units apart', async () => {
     const agent = await registerUser();
     const bread = await createRecipe(agent, 'Bread', [

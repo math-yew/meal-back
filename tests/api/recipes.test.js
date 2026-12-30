@@ -76,6 +76,22 @@ test('recipes share ingredient, unit and modifier rows', async () => {
     assert.equal(await sequelize.models.Modifier.count(), 1);
 });
 
+test('a recipe can list the same ingredient twice', async () => {
+    const agent = await registerUser();
+    const id = await create(agent, {
+        ...pancakes,
+        ingredients: [
+            { name: 'butter', amount: '1', unit: 'tbsp', modifier: 'softened' },
+            { name: 'butter', amount: '2', unit: 'tbsp', modifier: 'melted' }
+        ]
+    });
+    const { body } = await agent.get(`/recipes/${id}`).expect(200);
+    assert.deepEqual(ingredientsOf(body).sort((a, b) => a.amount - b.amount), [
+        { name: 'butter', amount: 1, unit: 'tbsp', modifier: 'softened' },
+        { name: 'butter', amount: 2, unit: 'tbsp', modifier: 'melted' }
+    ]);
+});
+
 test('a failed create saves nothing', async () => {
     const agent = await registerUser();
     await agent.post('/recipes').send({ ...pancakes, ingredients: [{ name: null }] }).expect(500);

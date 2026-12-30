@@ -95,9 +95,11 @@
                 try {
                     const res = await fetch(`${API_URL}/recipes/${id}`, { credentials: 'include' });
                     const data = await res.json();
+                    if (!res.ok) throw new Error(data.error);
                     setSelectedRecipe(data);
                     setView(targetView);
                 } catch (err) {
+                    console.error("Load error:", err);
                     alert("Could not load recipe details.");
                 }
             };
@@ -283,8 +285,8 @@
                                 <h3 className="text-xl font-bold mb-2 text-gray-800">{r.title}</h3>
                                 <div className="flex gap-3 text-xs font-medium text-gray-400 mb-4 uppercase tracking-wider flex-wrap">
                                     <span>🕐 Prep: {r.prep_time_minutes || 0} min</span>
-                                    <span>⏲️ Cook: {r.cooking_time_minutes} min</span>
-                                    <span>👥 {r.servings} {r.servings_unit || 'Servings'}</span>
+                                    {r.cooking_time_minutes != null && <span>⏲️ Cook: {r.cooking_time_minutes} min</span>}
+                                    {r.servings != null && <span>👥 {r.servings} {r.servings_unit || 'Servings'}</span>}
                                 </div>
                                 <p className="text-gray-600 line-clamp-3 text-sm mb-6 leading-relaxed">
                                     {r.instructions || "No instructions provided."}
@@ -317,8 +319,8 @@
                                 <h2 className="text-4xl font-extrabold text-gray-900 mb-2">{recipe.title}</h2>
                                 <div className="flex gap-6 text-gray-500 flex-wrap">
                                     <span className="flex items-center gap-1">🕐 Prep: {recipe.prep_time_minutes || 0} min</span>
-                                    <span className="flex items-center gap-1">⏲️ Cook: {recipe.cooking_time_minutes} min</span>
-                                    <span className="flex items-center gap-1">👥 {recipe.servings} {recipe.servings_unit || 'Servings'}</span>
+                                    {recipe.cooking_time_minutes != null && <span className="flex items-center gap-1">⏲️ Cook: {recipe.cooking_time_minutes} min</span>}
+                                    {recipe.servings != null && <span className="flex items-center gap-1">👥 {recipe.servings} {recipe.servings_unit || 'Servings'}</span>}
                                 </div>
                             </div>
                             <div className="flex gap-3">
