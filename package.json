@@ -4,7 +4,9 @@
   "main": "index.js",
   "scripts": {
     "start": "node server.js",
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "test": "npm run test:api && npm run test:e2e",
+    "test:api": "node --test \"tests/api/**/*.test.js\"",
+    "test:e2e": "playwright test"
   },
   "repository": {
     "type": "git",
@@ -28,5 +30,13 @@
     "passport": "^0.7.0",
     "passport-local": "^1.0.0",
     "sequelize": "^6.37.8"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1",
+    "sqlite3": "^6.0.1",
+    "supertest": "^7.3.2"
+  },
+  "overrides": {
+    "tar": "^8.2.3"
   }
 }

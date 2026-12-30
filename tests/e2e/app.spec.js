@@ -1,0 +1,117 @@
+const { test, expect } = require('@playwright/test');
+
+const button = (page, name) => page.getByRole('button', { name, exact: true });
+// The form labels are not linked to their inputs, so find the field next to the label.
+const field = (page, label) => page.locator(`label:text-is("${label}") + *`);
+
+let userCount = 0;
+
+async function signUp(page) {
+    const username = `cook${Date.now()}_${userCount++}`;
+    const email = `${username}@example.com`;
+    await page.goto('/');
+    await button(page, 'Sign up here').click();
+    await field(page, 'Username').fill(username);
+    await field(page, 'Email').fill(email);
+    await field(page, 'Password').fill('secret');
+    await button(page, 'Sign Up').click();
+    await expect(page.getByText(`Welcome back, ${username}`)).toBeVisible();
+    return { username, email };
+}
+
+async function fillIngredient(page, index, { amount = '', unit = '', name = '', modifier = '' }) {
+    await page.getByPlaceholder('Qty').nth(index).fill(amount);
+    await page.getByPlaceholder('Unit', { exact: true }).nth(index).fill(unit);
+    await page.getByPlaceholder('Ingredient Name').nth(index).fill(name);
+    await page.getByPlaceholder('Modifier').nth(index).fill(modifier);
+}
+
+async function addRecipe(page, title, ingredients) {
+    await button(page, '+ New Recipe').click();
+    await field(page, 'Recipe Title').fill(title);
+    for (const [i, ingredient] of ingredients.entries()) {
+        if (i > 0) await button(page, '+ Add').click();
+        await fillIngredient(page, i, ingredient);
+    }
+    await button(page, 'Publish Recipe').click();
+    await expect(page.getByRole('heading', { name: title })).toBeVisible();
+}
+
+test('sign up, log out and log back in', async ({ page }) => {
+    const { username, email } = await signUp(page);
+    await button(page, 'Logout').click();
+
+    await field(page, 'Email').fill(email);
+    await field(page, 'Password').fill('wrong');
+    await button(page, 'Login').click();
+    await expect(page.getByText('Incorrect email or password.')).toBeVisible();
+
+    await field(page, 'Password').fill('secret');
+    await button(page, 'Login').click();
+    await expect(page.getByText(`Welcome back, ${username}`)).toBeVisible();
+
+    await page.reload();
+    await expect(page.getByText(`Welcome back, ${username}`)).toBeVisible();
+});
+
+test('add, view, edit and delete a recipe', async ({ page }) => {
+    await signUp(page);
+    await addRecipe(page, 'Pancakes', [
+        { amount: '2', unit: 'cups', name: 'flour', modifier: 'sifted' },
+        { name: 'salt' }, // no quantity
+        {} // blank row, should be dropped
+    ]);
+
+    await button(page, 'View Full Details').click();
+    const items = page.getByRole('listitem');
+    await expect(items).toHaveCount(2);
+    await expect(items.filter({ hasText: 'flour' })).toHaveText(/2(\.00)? cups\s*flour\s*\(sifted\)/);
+    await expect(items.filter({ hasText: 'salt' })).toHaveText(/^\s*salt$/);
+
+    await button(page, 'Edit').click();
+    await field(page, 'Recipe Title').fill('Waffles');
+    await button(page, 'Save Changes').click();
+    await expect(page.getByRole('heading', { name: 'Waffles' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Pancakes' })).toHaveCount(0);
+
+    await button(page, 'View Full Details').click();
+    await expect(items).toHaveCount(2);
+    page.once('dialog', dialog => dialog.accept());
+    await button(page, 'Delete').click();
+    await expect(page.getByText('No recipes found.')).toBeVisible();
+});
+
+test('an ingredient with a quantity but no name blocks saving', async ({ page }) => {
+    await signUp(page);
+    await button(page, '+ New Recipe').click();
+    await field(page, 'Recipe Title').fill('Mystery');
+    await fillIngredient(page, 0, { amount: '2' });
+    await button(page, 'Publish Recipe').click();
+
+    const name = page.getByPlaceholder('Ingredient Name');
+    await expect(name).toBeFocused();
+    expect(await name.evaluate(input => input.validity.valueMissing)).toBe(true);
+    await expect(page.getByRole('heading', { name: 'Create New Recipe' })).toBeVisible();
+});
+
+test('a meal list produces a combined grocery list', async ({ page }) => {
+    await signUp(page);
+    await addRecipe(page, 'Bread', [{ amount: '1.5', unit: 'cups', name: 'flour' }, { name: 'salt' }]);
+    await addRecipe(page, 'Cake', [{ amount: '2', unit: 'cups', name: 'flour' }]);
+
+    await button(page, 'Meal Lists').click();
+    await button(page, '+ Create List').click();
+    await page.getByPlaceholder('List Name').fill('Camping');
+    await page.getByLabel('Bread').check();
+    await page.getByLabel('Cake').check();
+    await button(page, 'Save List').click();
+
+    await expect(page.getByText('2 recipes included')).toBeVisible();
+    await page.getByRole('button', { name: 'Grocery List' }).click();
+    await expect(page.getByRole('heading', { name: 'Grocery List: Camping' })).toBeVisible();
+
+    const items = page.getByRole('listitem');
+    await expect(items).toHaveCount(2);
+    await expect(items.filter({ hasText: 'flour' })).toHaveText(/^3\.5 cups\s*flour$/);
+    await expect(items.filter({ hasText: 'salt' })).toHaveText(/^\s*salt$/); // no "0"
+});

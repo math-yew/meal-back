@@ -59,9 +59,17 @@ module.exports = function(User) {
     });
 
     // 4. Login Route
-    router.post('/login', passport.authenticate('local'), (req, res) => {
-        // If passport.authenticate succeeds, it reaches this function
-        res.json({ id: req.user.id, username: req.user.username });
+    // Custom callback so failures return JSON instead of Passport's plain-text 401
+    router.post('/login', (req, res, next) => {
+        passport.authenticate('local', (err, user) => {
+            if (err) return res.status(500).json({ error: "Error logging in" });
+            if (!user) return res.status(401).json({ error: "Incorrect email or password." });
+
+            req.login(user, (err) => {
+                if (err) return res.status(500).json({ error: "Error logging in" });
+                res.json({ id: user.id, username: user.username });
+            });
+        })(req, res, next);
     });
 
     // 5. Logout Route

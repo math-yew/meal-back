@@ -22,8 +22,10 @@ app.use(session({
     cookie: { secure: false, httpOnly: true, maxAge: 1000 * 60 * 60 * 24 }
 }));
 
-// 1. Setup Sequelize Connection to TiDB
-const sequelize = new Sequelize(
+// 1. Setup Sequelize Connection to TiDB (tests use a throwaway in-memory database instead)
+const sequelize = process.env.NODE_ENV === 'test'
+  ? new Sequelize({ dialect: 'sqlite', storage: ':memory:', logging: false })
+  : new Sequelize(
   process.env.TIDB_DB_NAME || 'test',
   process.env.TIDB_USER,
   process.env.TIDB_PASSWORD,
@@ -50,8 +52,10 @@ const User = sequelize.define('User', {
 const Recipe = sequelize.define('Recipe', {
   title: { type: DataTypes.STRING, allowNull: false },
   instructions: DataTypes.TEXT,
+  prep_time_minutes: DataTypes.INTEGER,
   cooking_time_minutes: DataTypes.INTEGER,
-  servings: DataTypes.INTEGER
+  servings: DataTypes.INTEGER,
+  servings_unit: DataTypes.STRING
 }, { tableName: 'recipes', underscored: true, timestamps: false });
 
 // Ingredient Model
@@ -63,6 +67,11 @@ const Ingredient = sequelize.define('Ingredient', {
 const Unit = sequelize.define('Unit', {
   name: { type: DataTypes.STRING, unique: true, allowNull: false }
 }, { tableName: 'units', timestamps: false });
+
+// Modifier Model (NEW)
+const Modifier = sequelize.define('Modifier', {
+  name: { type: DataTypes.STRING, unique: true, allowNull: false }
+}, { tableName: 'modifiers', timestamps: false });
 
 // Junction Table (UPDATED: removed string 'unit', foreign keys are handled below)
 const RecipeIngredient = sequelize.define('RecipeIngredient', {
@@ -91,6 +100,9 @@ RecipeIngredient.belongsTo(Ingredient, { foreignKey: 'ingredient_id' });
 
 Unit.hasMany(RecipeIngredient, { foreignKey: 'unit_id' });
 RecipeIngredient.belongsTo(Unit, { foreignKey: 'unit_id' });
+
+Modifier.hasMany(RecipeIngredient, { foreignKey: 'modifier_id' });
+RecipeIngredient.belongsTo(Modifier, { foreignKey: 'modifier_id' });
 
 User.hasMany(Recipe, { foreignKey: 'user_id' });
 Recipe.belongsTo(User, { foreignKey: 'user_id' });
@@ -129,14 +141,13 @@ app.get('/recipes', requireAuth, async (req, res) => {
 app.get('/recipes/:id', requireAuth, async (req, res) => {
     try {
         const recipe = await Recipe.findOne({
-            where: { 
-                id: req.params.id, 
-                user_id: req.user.id 
+            where: {
+                id: req.params.id,
+                user_id: req.user.id
             },
             include: [{
-                // Explicitly include the junction table so we can fetch both Ingredient AND Unit
                 model: RecipeIngredient,
-                include: [Ingredient, Unit] 
+                include: [Ingredient, Unit, Modifier]
             }]
         });
         if (!recipe) return res.status(404).json({ error: "Recipe not found" });
@@ -150,13 +161,15 @@ app.get('/recipes/:id', requireAuth, async (req, res) => {
 app.post('/recipes', requireAuth, async (req, res) => {
     const t = await sequelize.transaction();
     try {
-        const { title, instructions, cooking_time_minutes, servings, ingredients } = req.body;
-        
+        const { title, instructions, prep_time_minutes, cooking_time_minutes, servings, servings_unit, ingredients } = req.body;
+
         const recipe = await Recipe.create({
-            title, 
-            instructions, 
-            cooking_time_minutes, 
+            title,
+            instructions,
+            prep_time_minutes,
+            cooking_time_minutes,
             servings,
+            servings_unit,
             user_id: req.user.id
         }, { transaction: t });
 
@@ -176,14 +189,25 @@ app.post('/recipes', requireAuth, async (req, res) => {
                     unitId = unit.id;
                 }
 
+                let modifierId = null;
+                if (item.modifier) {
+                    const [modifier] = await Modifier.findOrCreate({
+                        where: { name: item.modifier },
+                        transaction: t
+                    });
+                    modifierId = modifier.id;
+                }
+
                 await RecipeIngredient.create({
                     recipe_id: recipe.id,
                     ingredient_id: ingredient.id,
                     amount: item.amount,
-                    unit_id: unitId // Use the new ID
+                    unit_id: unitId,
+                    modifier_id: modifierId
                 }, { transaction: t });
             }
         }
+
         await t.commit();
         res.status(201).json(recipe);
     } catch (err) {
@@ -196,19 +220,22 @@ app.post('/recipes', requireAuth, async (req, res) => {
 app.put('/recipes/:id', requireAuth, async (req, res) => {
     const t = await sequelize.transaction();
     try {
-        const { title, instructions, cooking_time_minutes, servings, ingredients } = req.body;
-        
-        const recipe = await Recipe.findOne({ 
-            where: { id: req.params.id, user_id: req.user.id } 
-        });
-        
-        if (!recipe) return res.status(404).json({ error: "Recipe not found or unauthorized" });
+        const { title, instructions, prep_time_minutes, cooking_time_minutes, servings, servings_unit, ingredients } = req.body;
 
-        await recipe.update({ title, instructions, cooking_time_minutes, servings }, { transaction: t });
+        const recipe = await Recipe.findOne({
+            where: { id: req.params.id, user_id: req.user.id }
+        });
+
+        if (!recipe) {
+            await t.rollback();
+            return res.status(404).json({ error: "Recipe not found or unauthorized" });
+        }
+
+        await recipe.update({ title, instructions, prep_time_minutes, cooking_time_minutes, servings, servings_unit }, { transaction: t });
 
         if (ingredients) {
             await RecipeIngredient.destroy({ where: { recipe_id: recipe.id }, transaction: t });
-            
+
             for (const item of ingredients) {
                 const [ingredient] = await Ingredient.findOrCreate({
                     where: { name: item.name },
@@ -224,11 +251,21 @@ app.put('/recipes/:id', requireAuth, async (req, res) => {
                     unitId = unit.id;
                 }
 
+                let modifierId = null;
+                if (item.modifier) {
+                    const [modifier] = await Modifier.findOrCreate({
+                        where: { name: item.modifier },
+                        transaction: t
+                    });
+                    modifierId = modifier.id;
+                }
+
                 await RecipeIngredient.create({
                     recipe_id: recipe.id,
                     ingredient_id: ingredient.id,
                     amount: item.amount,
-                    unit_id: unitId // Use the new ID
+                    unit_id: unitId,
+                    modifier_id: modifierId
                 }, { transaction: t });
             }
         }
@@ -250,7 +287,10 @@ app.delete('/recipes/:id', requireAuth, async (req, res) => {
             where: { id: req.params.id, user_id: req.user.id } 
         });
 
-        if (!recipe) return res.status(404).json({ error: "Recipe not found or unauthorized" });
+        if (!recipe) {
+            await t.rollback();
+            return res.status(404).json({ error: "Recipe not found or unauthorized" });
+        }
 
         await RecipeIngredient.destroy({ where: { recipe_id: recipe.id }, transaction: t });
         await recipe.destroy({ transaction: t });
@@ -370,6 +410,11 @@ app.get('/', (req, res) => {
     res.sendFile(path.join(__dirname, 'index.html'));
 });
 
-app.listen(port, () => {
-  console.log(`Server running on port ${port}`);
-});
+// Only listen when run directly, so tests can load the app without starting it
+if (require.main === module) {
+  app.listen(port, () => {
+    console.log(`Server running on port ${port}`);
+  });
+}
+
+module.exports = { app, sequelize };

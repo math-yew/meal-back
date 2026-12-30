@@ -16,3 +16,6 @@ npm-debug.log
 README.md
 tests/
 docs/
+
+# Database export: contains personal data
+meal_db.sql
