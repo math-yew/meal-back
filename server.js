@@ -412,6 +412,10 @@ app.get('/', (req, res) => {
     res.sendFile(path.join(__dirname, 'index.html'));
 });
 
+app.get('/recipe-parser.js', (req, res) => {
+    res.sendFile(path.join(__dirname, 'recipe-parser.js'));
+});
+
 // Only listen when run directly, so tests can load the app without starting it
 if (require.main === module) {
   app.listen(port, () => {

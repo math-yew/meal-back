@@ -22,11 +22,12 @@ Requires a `.env` with `TIDB_HOST`, `TIDB_USER`, `TIDB_PASSWORD` and `TIDB_DB_NA
 
 ## Architecture
 
-A recipe and meal-list app ("FlavorFolder") in three source files:
+A recipe and meal-list app ("FlavorFolder") in four source files:
 
-- `server.js`: Sequelize connection, all models and associations, and all `/recipes` and `/meal-plans` routes. Also serves `index.html` at `/`.
+- `server.js`: Sequelize connection, all models and associations, and all `/recipes` and `/meal-plans` routes. Also serves `index.html` at `/` and `recipe-parser.js`; there is no static folder, so any other client file needs its own route.
 - `auth.js`: a factory that takes the `User` model and returns `{ router, passport }`. Email/password login via passport-local, mounted at `/auth`.
 - `index.html`: the whole frontend. React 18, Tailwind and Babel load from CDNs and the JSX is compiled in the browser, so there are no imports or npm packages on the client. Navigation is the `view` state string in `App`, not a router.
+- `recipe-parser.js`: rule-based reader for pasted recipe text, loaded by `index.html` as a plain script (`window.RecipeParser`) and by the tests with `require`. `toFormValues()` adapts its output to `RecipeForm` and the column sizes in `db/schema.sql`; text that does not fit is returned in `unused`, which the form shows to the user, so never drop text silently.
 
 ### Database schema is managed outside the repo
 

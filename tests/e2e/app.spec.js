@@ -129,3 +129,62 @@ test('a meal list produces a combined grocery list', async ({ page }) => {
     await expect(items.filter({ hasText: 'flour' })).toHaveText(/^3\.5 cups\s*flour$/);
     await expect(items.filter({ hasText: 'salt' })).toHaveText(/^\s*salt$/); // no "0"
 });
+
+const PASTED_RECIPE = `Creamy Garlic Pasta
+Jump to Recipe
+Prep Time: 10 mins
+Cook Time: 20 mins
+Serves 4 people
+Ingredients
+1 1/2 cups cream, warmed
+2 cloves garlic
+Salt
+Instructions
+Boil the pasta.
+Toss with the garlic.`;
+
+test('pasted recipe text fills in the form and lists unused text', async ({ page }) => {
+    await signUp(page);
+    await button(page, '+ New Recipe').click();
+    await button(page, 'Paste Recipe Text').click();
+    await expect(button(page, 'Fill In Form')).toBeDisabled();
+    const box = page.getByLabel('Paste a recipe to fill in the form');
+    await box.fill('hello there');
+    await button(page, 'Fill In Form').click();
+    await expect(page.getByRole('alert')).toContainText('No ingredients or instructions');
+
+    await box.fill(PASTED_RECIPE);
+    await button(page, 'Fill In Form').click();
+    await expect(box).toHaveCount(0);
+    await expect(field(page, 'Recipe Title')).toHaveValue('Creamy Garlic Pasta');
+    await expect(field(page, 'Prep Time (mins)')).toHaveValue('10');
+    await expect(field(page, 'Cook Time (mins)')).toHaveValue('20');
+    await expect(field(page, 'Servings (Qty)')).toHaveValue('4');
+    await expect(field(page, 'Instructions')).toHaveValue('Boil the pasta.\nToss with the garlic.');
+    await expect(page.getByPlaceholder('Ingredient Name')).toHaveCount(3);
+    await expect(page.getByPlaceholder('Qty').first()).toHaveValue('1.5');
+    await expect(page.getByRole('region', { name: 'Unused text' }).getByRole('listitem')).toHaveText(['Jump to Recipe']);
+
+    await button(page, 'Publish Recipe').click();
+    await button(page, 'View Full Details').click();
+    await expect(page.getByRole('listitem').filter({ hasText: 'cream' })).toHaveText(/1\.5\d* cups\s*cream\s*\(warmed\)/);
+    await button(page, 'Edit').click();
+    await expect(button(page, 'Save Changes')).toBeVisible();
+    await expect(button(page, 'Paste Recipe Text')).toHaveCount(0);
+});
+
+test('pasted text asks before replacing what was typed', async ({ page }) => {
+    await signUp(page);
+    await button(page, '+ New Recipe').click();
+    await field(page, 'Recipe Title').fill('My Own');
+    await button(page, 'Paste Recipe Text').click();
+    await page.getByLabel('Paste a recipe to fill in the form').fill(PASTED_RECIPE);
+
+    page.once('dialog', dialog => dialog.dismiss());
+    await button(page, 'Fill In Form').click();
+    await expect(field(page, 'Recipe Title')).toHaveValue('My Own');
+
+    page.once('dialog', dialog => dialog.accept());
+    await button(page, 'Fill In Form').click();
+    await expect(field(page, 'Recipe Title')).toHaveValue('Creamy Garlic Pasta');
+});
