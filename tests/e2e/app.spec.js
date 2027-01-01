@@ -6,6 +6,8 @@ const heading = (page, name) => page.getByRole('heading', { name, exact: true })
 const field = (page, label) => page.getByLabel(label, { exact: true });
 const menu = (page, name) => page.getByRole('navigation').getByRole('link', { name });
 const row = (page, label, index) => page.getByLabel(`${label} for ingredient ${index + 1}`, { exact: true });
+const allRecipes = (page) => page.getByRole('region', { name: 'Your recipes' });
+const inThisList = (page) => page.getByRole('region', { name: 'In this list' });
 const ALL_RECIPES = /\/recipes$/;
 const ONE_RECIPE = /\/recipes\/\d+$/;
 
@@ -62,7 +64,7 @@ async function addMealList(page, name, recipes) {
     await menu(page, 'Meal Lists').click();
     await page.getByRole('link', { name: /Create your first meal list|\+ New Meal List/ }).click();
     await field(page, 'List name').fill(name);
-    for (const recipe of recipes) await page.getByRole('checkbox', { name: recipe }).check();
+    for (const recipe of recipes) await button(allRecipes(page), recipe).click();
     await button(page, 'Save List').click();
     await expect(heading(page, name)).toBeVisible();
 }
@@ -329,8 +331,8 @@ test('meal lists link to their recipes and can be edited and deleted', async ({ 
     await expect(page.getByText('1 selected')).toBeVisible();
     await page.getByLabel('Search recipes').fill('bre');
     await page.getByLabel('Search recipes').press('Enter'); // must not save
-    await expect(page.getByRole('checkbox')).toHaveCount(1);
-    await page.getByRole('checkbox', { name: 'Bread' }).check();
+    await expect(allRecipes(page).getByRole('listitem')).toHaveCount(1);
+    await button(allRecipes(page), 'Bread').click();
     await expect(page.getByText('2 selected')).toBeVisible();
 
     await page.route(/\/meal-plans\/\d+$/, route => route.fulfill({ status: 500, json: { error: 'x' } }));
@@ -344,6 +346,69 @@ test('meal lists link to their recipes and can be edited and deleted', async ({ 
     await button(page, 'Delete list').click();
     await expect(page.getByText('Meal list deleted')).toBeVisible();
     await expect(link(page, 'Create your first meal list')).toBeVisible();
+});
+
+test('picked recipes show in their own panel', async ({ page }) => {
+    await signUp(page);
+    for (const title of ['Bread', 'Cake', 'Apple Pie']) await addRecipe(page, title);
+    await menu(page, 'Meal Lists').click();
+    await link(page, 'Create your first meal list').click();
+
+    const titles = allRecipes(page).getByRole('listitem');
+    const picked = inThisList(page).getByRole('listitem');
+    const row = name => button(allRecipes(page), name);
+    await expect(titles).toHaveText([/^Apple Pie/, /^Bread/, /^Cake/]);
+    await expect(inThisList(page)).toContainText('Nothing picked yet');
+
+    await row('Bread').click();
+    await row('Cake').click();
+    await expect(picked).toHaveText([/^Cake/, /^Bread/]);
+    await expect(page.getByText('2 selected')).toBeVisible();
+    await expect(row('Bread')).toHaveAttribute('aria-pressed', 'true');
+    await expect(row('Cake')).toHaveAttribute('aria-pressed', 'true');
+
+    await page.getByLabel('Search recipes').fill('apple');
+    await expect(picked).toHaveText([/^Cake/, /^Bread/]);
+    await page.getByLabel('Search recipes').fill('pizza');
+    await expect(page.getByText('No recipes match "pizza".')).toBeVisible();
+    await button(page, 'Clear search').click();
+    await expect(titles).toHaveCount(3);
+
+    await button(inThisList(page), 'Remove Cake').click();
+    await expect(picked).toHaveText([/^Bread/]);
+    await expect(row('Cake')).toHaveAttribute('aria-pressed', 'false');
+    await expect(heading(page, 'In this list')).toBeFocused();
+    await row('Bread').click();
+    await expect(picked).toHaveCount(0);
+
+    await row('Cake').click();
+    await field(page, 'List name').fill('Dinner');
+    await button(page, 'Save List').click();
+    await expect(page.getByText('1 recipe', { exact: true })).toBeVisible();
+    await expect(link(page, 'Cake')).toBeVisible();
+});
+
+test('the picked recipes panel is beside the full list, or above it on a phone', async ({ page }) => {
+    await signUp(page);
+    await addRecipe(page, 'Bread');
+    await menu(page, 'Meal Lists').click();
+    await link(page, 'Create your first meal list').click();
+    await expect(button(allRecipes(page), 'Bread')).toBeVisible();
+
+    await page.setViewportSize({ width: 1280, height: 800 });
+    let all = await allRecipes(page).boundingBox();
+    let panel = await inThisList(page).boundingBox();
+    expect(panel.x).toBeGreaterThanOrEqual(all.x + all.width);
+
+    await page.setViewportSize({ width: 375, height: 700 });
+    all = await allRecipes(page).boundingBox();
+    panel = await inThisList(page).boundingBox();
+    expect(panel.y + panel.height).toBeLessThanOrEqual(all.y);
+    await button(allRecipes(page), 'Bread').scrollIntoViewIfNeeded(); // so the click does not scroll the page
+    all = await allRecipes(page).boundingBox();
+    await button(allRecipes(page), 'Bread').click();
+    await expect(inThisList(page).getByRole('listitem')).toHaveCount(1);
+    expect((await allRecipes(page).boundingBox()).y).toBe(all.y);
 });
 
 const PASTED_RECIPE = `Creamy Garlic Pasta
