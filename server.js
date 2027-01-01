@@ -5,6 +5,7 @@ const session = require('express-session');
 const { Sequelize, DataTypes } = require('sequelize');
 
 const setupAuth = require('./auth'); 
+const { toExactAmount } = require('./recipe-parser');
 const port = process.env.PORT || 8080;
 const app = express();
 const path = require('path');
@@ -357,7 +358,7 @@ app.get('/meal-plans/:id/grocery-list', requireAuth, async (req, res) => {
             recipe.RecipeIngredients.forEach(ri => {
                 const ingName = ri.Ingredient.name;
                 const unitName = ri.Unit ? ri.Unit.name : '';
-                const amount = parseFloat(ri.amount) || 0;
+                const amount = toExactAmount(ri.amount); // 0.33 counts as 1/3
                 
                 // Group by ingredient AND unit so "cups" don't mix with "tablespoons"
                 const key = `${ingName}_${unitName}`;
@@ -370,7 +371,7 @@ app.get('/meal-plans/:id/grocery-list', requireAuth, async (req, res) => {
         });
 
         // Convert the object back into an array to send to the frontend
-        res.json(Object.values(groceryList));
+        res.json(Object.values(groceryList).map(item => ({ ...item, amount: Math.round(item.amount * 100) / 100 })));
     } catch (err) {
         res.status(500).json({ error: err.message });
     }

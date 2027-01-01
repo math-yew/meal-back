@@ -26,7 +26,7 @@ A recipe and meal-list app ("FlavorFolder") in four source files:
 
 - `server.js`: Sequelize connection, all models and associations, and all `/recipes` and `/meal-plans` routes. Also serves `index.html` at `/` and `recipe-parser.js`; there is no static folder, so any other client file needs its own route.
 - `auth.js`: a factory that takes the `User` model and returns `{ router, passport }`. Email/password login via passport-local, mounted at `/auth`.
-- `index.html`: the whole frontend. React 18, Tailwind and Babel load from CDNs and the JSX is compiled in the browser, so there are no imports or npm packages on the client. Navigation is the `view` state string in `App`, not a router.
+- `index.html`: the whole frontend. React 18, Tailwind and Babel load from CDNs and the JSX is compiled in the browser, so there are no imports or npm packages on the client. See "Frontend" below.
 - `recipe-parser.js`: rule-based reader for pasted recipe text, loaded by `index.html` as a plain script (`window.RecipeParser`) and by the tests with `require`. `toFormValues()` adapts its output to `RecipeForm` and the column sizes in `db/schema.sql`; text that does not fit is returned in `unused`, which the form shows to the user, so never drop text silently.
 
 ### Database schema is managed outside the repo
@@ -39,11 +39,20 @@ Nothing calls `sequelize.sync()` and there are no migrations. `db/schema.sql` re
 - `Ingredient`, `Unit` and `Modifier` are name-lookup tables shared across all users, populated with `findOrCreate` when a recipe is saved.
 - `RecipeIngredient` joins a recipe to an ingredient, with an amount and optional unit and modifier. It has its own `id`, so a recipe can list the same ingredient twice. Updating a recipe deletes and recreates all of its rows. The create and update routes duplicate this ingredient-saving loop, so change both.
 - The grocery list is computed on request, summing amounts by ingredient name and unit. Units are not converted, and modifiers are ignored.
+- Amounts are `DECIMAL(10,2)`, so ⅓ is stored as `0.33`. Always go through `recipe-parser.js`: `parseAmount` (typed text to stored number), `formatAmount` (stored number to `1½` or `1 1/2`) and `toExactAmount` (before summing, so three ⅓ make 1). Only values that match a common fraction to the hundredth are converted; `0.35` stays `0.35`.
 
 ### API shape
 
 Writes and reads are asymmetric. Clients send flat ingredients (`{ name, amount, unit, modifier }`), but `GET /recipes/:id` returns Sequelize's nested form (`RecipeIngredients[].Ingredient.name`, `.Unit.name`, `.Modifier.name`). `RecipeForm` converts between them. `GET /recipes` returns recipes without ingredients.
 
+### Frontend
+
+- The page is the address after `#`, listed in `ROUTES` and rendered by `Page`. Link with `<Link to>`, move with `navigate()`, and use `leaveTo()` after a save, cancel or delete so the finished page is not left in the Back history. History entries hold `{ index, from }`; don't call `history.pushState` or set `location.hash` elsewhere.
+- Make requests with `api()` (or `useLoad()` for a page's data), not `fetch`. It throws on every failure, clears the list cache after writes, and shows the login page on a 401. The current page stays mounted but hidden meanwhile, so unfinished forms survive.
+- Use `confirmAction()`, `toastSuccess()` and `toastFailure()`, never `alert` or `confirm`; the browser tests fail if a browser pop-up appears.
+- Forms call `useUnsavedChanges(dirty)`, which makes every way of leaving ask first.
+- The UI says "Meal Lists" and "Notes" for what the code and API call meal plans and modifiers. Grocery checkmarks are kept in `localStorage`, not the database.
+
 ### Sessions
 
-Sessions use express-session's in-memory store, so restarting the server logs everyone out. Frontend requests need `credentials: 'include'`. `API_URL` in `index.html` is empty (same origin); to serve the frontend separately, point it at the backend and use port 3000, the only origin CORS allows.
+Sessions use express-session's in-memory store, so restarting the server logs everyone out. `API_URL` in `index.html` is empty (same origin); to serve the frontend separately, point it at the backend and use port 3000, the only origin CORS allows.

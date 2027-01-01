@@ -1,7 +1,7 @@
 // Rules for reading pasted recipe text. No server or database involved.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { parseRecipeText, parseIngredientLine, parseTimeToMinutes, toFormValues } = require('../../recipe-parser.js');
+const { parseRecipeText, parseIngredientLine, parseTimeToMinutes, toFormValues, parseAmount, toExactAmount, formatAmount } = require('../../recipe-parser.js');
 
 // [line, quantity, unit, name, modifier]
 const INGREDIENTS = [
@@ -387,4 +387,39 @@ test('form: a total time that prep and cook do not explain is reported as unused
 test('form: missing title is left blank, and unusable text is not "found"', () => {
     assert.equal(toFormValues('Ingredients\n1 cup water\nMethod\nBoil the water.').formData.title, '');
     assert.equal(toFormValues('hello there').found, false);
+});
+
+test('amounts: typed text becomes the number to store', () => {
+    for (const [text, stored] of [
+        ['1/2', 0.5], ['1 1/2', 1.5], ['1½', 1.5], ['1 ½', 1.5], ['¼', 0.25], ['1/3', 0.33], ['1/8', 0.13],
+        ['0.5', 0.5], ['.25', 0.25], ['2', 2], [2, 2], [' 3 ', 3], ['1,000', 1000], ['', null], ['  ', null], [null, null]
+    ]) assert.equal(parseAmount(text), stored, `"${text}"`);
+    for (const text of ['some', '2-3', '1/0', '-1', '1/2/3', '2 cups', '999999999', '0.001']) {
+        assert.ok(Number.isNaN(parseAmount(text)), `"${text}"`);
+    }
+});
+
+test('amounts: stored numbers are shown as fractions', () => {
+    for (const [value, symbols, typed] of [
+        ['1.00', '1', '1'], ['0.25', '¼', '1/4'], ['1.50', '1½', '1 1/2'], [2.33, '2⅓', '2 1/3'], ['0.67', '⅔', '2/3'],
+        ['0.75', '¾', '3/4'], ['0.13', '⅛', '1/8'], ['0.38', '⅜', '3/8'], ['0.63', '⅝', '5/8'], ['0.88', '⅞', '7/8'],
+        ['0.35', '0.35', '0.35'], ['1.10', '1.1', '1.1'], ['250.00', '250', '250'], [0.1 + 0.2, '0.3', '0.3'],
+        [0, '', ''], [null, '', ''], ['', '', '']
+    ]) {
+        assert.equal(formatAmount(value, { symbols: true }), symbols);
+        assert.equal(formatAmount(value), typed);
+    }
+});
+
+test('amounts: opening and saving a recipe never changes a stored amount', () => {
+    for (let hundredths = 1; hundredths <= 300; hundredths++) {
+        const stored = hundredths / 100;
+        assert.equal(parseAmount(formatAmount(stored)), stored);
+        assert.equal(parseAmount(formatAmount(stored, { symbols: true })), stored);
+    }
+});
+
+test('amounts: stored thirds add up to a whole', () => {
+    assert.equal(toExactAmount('0.33') * 3, 1);
+    assert.equal(toExactAmount('0.35'), 0.35);
 });

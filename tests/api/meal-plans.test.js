@@ -99,3 +99,14 @@ test('the grocery list totals matching units and keeps different units apart', a
         { name: 'salt', amount: 0, unit: '' }
     ]);
 });
+
+test('grocery list thirds add up to a whole', async () => {
+    const agent = await registerUser();
+    const ids = [];
+    for (const title of ['A', 'B', 'C']) {
+        ids.push(await createRecipe(agent, title, [{ name: 'milk', amount: 0.33, unit: 'cups' }]));
+    }
+    const id = await createPlan(agent, 'Week', ids);
+    const { body } = await agent.get(`/meal-plans/${id}/grocery-list`).expect(200);
+    assert.deepEqual(body, [{ name: 'milk', amount: 1, unit: 'cups' }]);
+});
