@@ -1,5 +1,5 @@
 -- Structure of the meal_planner database, without data. The app never creates or
--- changes tables: when a model in server.js changes, update TiDB by hand and
+-- changes tables: when a model in server/models changes, update TiDB by hand and
 -- update this file to match. tests/api/schema.test.js compares the two.
 
 CREATE TABLE `users` (

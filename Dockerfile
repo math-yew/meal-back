@@ -1,21 +1,17 @@
-# Use a slim version of Node.js for a smaller, faster image
-FROM node:20-alpine
-
-# Set the working directory inside the container
+FROM node:22-alpine AS build
 WORKDIR /app
-
-# Copy package files first to leverage Docker's cache for faster builds
 COPY package*.json ./
-
-# Install only production dependencies (saves space)
-RUN npm install --omit=dev
-
-# Copy the rest of your application code
+# The build needs no native modules, so skip compiling the test database (sqlite3)
+RUN npm ci --ignore-scripts
 COPY . .
+RUN npm run build
 
-# Expose the port Back4app will use (they default to 8080 or the PORT env var)
+FROM node:22-alpine
+WORKDIR /app
+COPY package*.json ./
+RUN npm ci --omit=dev
+COPY server ./server
+COPY shared ./shared
+COPY --from=build /app/dist ./dist
 EXPOSE 8080
-
-# The command to start your app
-# Note: I'm using server.js since that's what you named your file
-CMD ["node", "server.js"]
+CMD ["node", "server/index.js"]

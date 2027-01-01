@@ -1,0 +1,18 @@
+@tailwind base;
+
+.line-clamp-3 {
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+a:focus-visible, button:focus-visible, input[type="checkbox"]:focus-visible {
+    outline: 3px solid #c2410c;
+    outline-offset: 2px;
+}
+dialog::backdrop {
+    background: rgb(17 24 39 / 0.5);
+}
+
+@tailwind components;
+@tailwind utilities;

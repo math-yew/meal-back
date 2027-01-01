@@ -1,7 +1,7 @@
 // Rules for reading pasted recipe text. No server or database involved.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { parseRecipeText, parseIngredientLine, parseTimeToMinutes, toFormValues, parseAmount, toExactAmount, formatAmount } = require('../../recipe-parser.js');
+const { parseRecipeText, parseIngredientLine, parseTimeToMinutes, toFormValues, parseAmount, toExactAmount, formatAmount } = require('../../shared/recipe-parser/index.mjs');
 
 // [line, quantity, unit, name, modifier]
 const INGREDIENTS = [

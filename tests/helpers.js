@@ -1,8 +1,9 @@
-// Must be set before server.js loads: it selects the in-memory SQLite database.
+// Must be set before the server loads: it selects the in-memory SQLite database.
 process.env.NODE_ENV = 'test';
 
 const request = require('supertest');
-const { app, sequelize } = require('../server');
+const app = require('../server/app');
+const { sequelize } = require('../server/models');
 
 // Drops and recreates every table, so it refuses to run on anything but in-memory SQLite.
 async function resetDb() {
