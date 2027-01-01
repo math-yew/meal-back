@@ -1,7 +1,8 @@
 const express = require('express');
 const bcrypt = require('bcrypt');
 const passport = require('../passport');
-const { User } = require('../models');
+const { sequelize, User } = require('../models');
+const { createStarterSections } = require('../grocerySections');
 
 const router = express.Router();
 
@@ -13,10 +14,10 @@ router.post('/register', async (req, res) => {
         // Hash password with a salt round of 10
         const hashedPassword = await bcrypt.hash(password, 10);
         
-        const newUser = await User.create({ 
-            username, 
-            email, 
-            password: hashedPassword 
+        const newUser = await sequelize.transaction(async transaction => {
+            const user = await User.create({ username, email, password: hashedPassword }, { transaction });
+            await createStarterSections(user.id, transaction);
+            return user;
         });
 
         // Automatically log them in after registering

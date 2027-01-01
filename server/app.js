@@ -27,5 +27,6 @@ app.use(passport.session());
 app.use('/auth', require('./routes/auth'));
 app.use('/recipes', require('./routes/recipes'));
 app.use('/meal-plans', require('./routes/meal-plans'));
+app.use('/grocery-sections', require('./routes/grocery-sections'));
 
 module.exports = app;

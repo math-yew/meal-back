@@ -25,7 +25,7 @@ Requires a `.env` with `TIDB_HOST`, `TIDB_USER`, `TIDB_PASSWORD` and `TIDB_DB_NA
 
 A recipe and meal-list app ("FlavorFolder"), one `package.json`:
 
-- `server/` (CommonJS): `index.js` listens; `app.js` builds the Express app and serves `dist/`; `config.js` is the only file that reads `process.env`; `db.js` is the Sequelize connection; `models/index.js` has every model and association; `passport.js` is the email/password login; `routes/` has `/auth`, `/recipes` and `/meal-plans`. A new API prefix also needs an entry in the proxy in `vite.config.mjs`.
+- `server/` (CommonJS): `index.js` listens; `app.js` builds the Express app and serves `dist/`; `config.js` is the only file that reads `process.env`; `db.js` is the Sequelize connection; `models/index.js` has every model and association; `passport.js` is the email/password login; `routes/` has `/auth`, `/recipes`, `/meal-plans` and `/grocery-sections`. A new API prefix also needs an entry in the proxy in `vite.config.mjs`.
 - `client/`: the React 18 frontend, built by Vite with Tailwind 3. `src/` holds `pages/`, `components/`, `hooks/` and `lib/`. The packages are dev dependencies because the running server never loads them. See "Frontend" below.
 - `shared/recipe-parser/` (ES modules, so the server can `require` them and Vite can `import` them): rule-based reader for pasted recipe text, used through `index.mjs`. `toFormValues()` adapts its output to `RecipeForm` and the column sizes in `db/schema.sql`; text that does not fit is returned in `unused`, which the form shows to the user, so never drop text silently.
 
@@ -39,6 +39,7 @@ Nothing calls `sequelize.sync()` and there are no migrations. `db/schema.sql` re
 - `Ingredient`, `Unit` and `Modifier` are name-lookup tables shared across all users, populated with `findOrCreate` when a recipe is saved.
 - `RecipeIngredient` joins a recipe to an ingredient, with an amount and optional unit and modifier. It has its own `id`, so a recipe can list the same ingredient twice. Updating a recipe deletes and recreates all of its rows. Create and update both save them with `saveIngredients` in `server/routes/recipes.js`.
 - The grocery list is computed on request, summing amounts by ingredient name and unit. Units are not converted, and modifiers are ignored.
+- Grocery sections are per user: `GrocerySection` (`grocery_sections`) is a user's ordered list, and `IngredientSection` (`ingredient_sections`) is their choice for an ingredient, so it applies to every meal list and every unit. Never store a section on `ingredients`, which all users share. "Miscellaneous" is not a row: it means no saved choice (`section_id: null`), is shown last, and its name is reserved. New users get `STARTER_SECTIONS` (`server/grocerySections.js`) at registration only, since a user may delete them all.
 - Amounts are `DECIMAL(10,2)`, so ⅓ is stored as `0.33`. Always go through `shared/recipe-parser`: `parseAmount` (typed text to stored number), `formatAmount` (stored number to `1½` or `1 1/2`) and `toExactAmount` (before summing, so three ⅓ make 1). Only values that match a common fraction to the hundredth are converted; `0.35` stays `0.35`.
 
 ### API shape
@@ -52,6 +53,7 @@ Writes and reads are asymmetric. Clients send flat ingredients (`{ name, amount,
 - The page is the address after `#`, listed in `ROUTES` (`lib/navigation.js`) and rendered by `Page` (`App.jsx`). Link with `<Link to>`, move with `navigate()`, and use `leaveTo()` after a save, cancel or delete so the finished page is not left in the Back history. History entries hold `{ index, from }`; don't call `history.pushState` or set `location.hash` elsewhere.
 - Make requests with `api()` (or `useLoad()` for a page's data), not `fetch`. It throws on every failure, clears the list cache after writes, and shows the login page on a 401. The current page stays mounted but hidden meanwhile, so unfinished forms survive.
 - Use `confirmAction()`, `toastSuccess()` and `toastFailure()`, never `alert` or `confirm`; the browser tests fail if a browser pop-up appears.
+- The grocery list prints in CSS columns. Never put `break-inside-avoid` on a section there, only on items: a long section (everything starts in Miscellaneous) would print as one column.
 - Forms call `useUnsavedChanges(dirty)`, which makes every way of leaving ask first.
 - The UI says "Meal Lists" and "Notes" for what the code and API call meal plans and modifiers. Grocery checkmarks are kept in `localStorage`, not the database.
 

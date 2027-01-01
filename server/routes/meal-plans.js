@@ -1,6 +1,6 @@
 const express = require('express');
 const requireAuth = require('../middleware/requireAuth');
-const { Recipe, Ingredient, Unit, RecipeIngredient, MealPlan } = require('../models');
+const { Recipe, Ingredient, Unit, RecipeIngredient, MealPlan, IngredientSection } = require('../models');
 const { toExactAmount } = require('../../shared/recipe-parser/index.mjs');
 
 const router = express.Router();
@@ -66,14 +66,23 @@ router.get('/:id/grocery-list', requireAuth, async (req, res) => {
                 const key = `${ingName}_${unitName}`;
                 
                 if (!groceryList[key]) {
-                    groceryList[key] = { name: ingName, amount: 0, unit: unitName };
+                    groceryList[key] = { ingredient_id: ri.ingredient_id, name: ingName, amount: 0, unit: unitName };
                 }
                 groceryList[key].amount += amount;
             });
         });
 
-        // Convert the object back into an array to send to the frontend
-        res.json(Object.values(groceryList).map(item => ({ ...item, amount: Math.round(item.amount * 100) / 100 })));
+        const items = Object.values(groceryList);
+        const choices = await IngredientSection.findAll({
+            where: { user_id: req.user.id, ingredient_id: items.map(item => item.ingredient_id) }
+        });
+        const sections = new Map(choices.map(choice => [choice.ingredient_id, choice.section_id]));
+
+        res.json(items.map(item => ({
+            ...item,
+            amount: Math.round(item.amount * 100) / 100,
+            section_id: sections.get(item.ingredient_id) ?? null
+        })));
     } catch (err) {
         res.status(500).json({ error: err.message });
     }

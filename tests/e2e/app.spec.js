@@ -297,15 +297,15 @@ test('a meal list produces a combined grocery list', async ({ page }) => {
     await expect(heading(page, 'Grocery List: Camping')).toBeVisible();
     const items = page.getByRole('main').getByRole('listitem');
     await expect(items).toHaveCount(2);
-    await expect(items.filter({ hasText: 'flour' })).toHaveText(/^3½ cups\s*flour$/);
-    await expect(items.filter({ hasText: 'salt' })).toHaveText(/^\s*salt$/); // no "0"
+    await expect(items.filter({ hasText: 'flour' }).locator('label')).toHaveText(/^3½ cups\s*flour$/);
+    await expect(items.filter({ hasText: 'salt' }).locator('label')).toHaveText(/^\s*salt$/); // no "0"
 
-    await page.getByLabel('salt').check();
+    await page.getByRole('checkbox', { name: 'salt' }).check();
     await page.reload();
-    await expect(page.getByLabel('salt')).toBeChecked();
-    await expect(page.getByLabel('flour')).not.toBeChecked();
+    await expect(page.getByRole('checkbox', { name: 'salt' })).toBeChecked();
+    await expect(page.getByRole('checkbox', { name: 'flour' })).not.toBeChecked();
     await button(page, 'Clear checkmarks').click();
-    await expect(page.getByLabel('salt')).not.toBeChecked();
+    await expect(page.getByRole('checkbox', { name: 'salt' })).not.toBeChecked();
 
     await page.emulateMedia({ media: 'print' });
     await expect(page.getByRole('navigation')).toBeHidden();
@@ -403,4 +403,99 @@ test('pasted text asks before replacing what was typed', async ({ page }) => {
     await button(page, 'Fill In Form').click();
     await button(dialog, 'Replace').click();
     await expect(field(page, 'Recipe title')).toHaveValue('Creamy Garlic Pasta');
+});
+
+const section = (page, name) => page.getByRole('region', { name, exact: true });
+const itemIn = (page, sectionName, item) => section(page, sectionName).getByRole('listitem').filter({ hasText: item });
+const moveMenu = (page, item) => page.getByRole('combobox', { name: `Move ${item} to section` });
+
+async function openGroceries(page, ingredients) {
+    await signUp(page);
+    await addRecipe(page, 'Bread', ingredients);
+    await addMealList(page, 'Camping', ['Bread']);
+    await page.getByRole('link', { name: 'Grocery List' }).click();
+    await expect(heading(page, 'Grocery List: Camping')).toBeVisible();
+}
+
+const saved = (page) => page.waitForResponse(res => res.url().includes('/grocery-sections/items/') && res.status() === 204);
+
+test('a grocery item can be dragged to a section and stays there', async ({ page }) => {
+    await openGroceries(page, [{ name: 'milk' }, { name: 'salt' }]);
+    await expect(itemIn(page, 'Miscellaneous', 'milk')).toBeVisible();
+
+    const response = saved(page);
+    await itemIn(page, 'Miscellaneous', 'milk').locator('label span').first().dragTo(section(page, 'Dairy'));
+    await expect(itemIn(page, 'Dairy', 'milk')).toBeVisible();
+    await response;
+
+    await page.reload();
+    await expect(itemIn(page, 'Dairy', 'milk')).toBeVisible();
+    await expect(itemIn(page, 'Miscellaneous', 'salt')).toBeVisible();
+});
+
+test('a grocery item can be moved with its menu, and the focus follows it', async ({ page }) => {
+    await openGroceries(page, [{ amount: '1', unit: 'cups', name: 'flour' }, { amount: '2', unit: 'tbsp', name: 'flour' }]);
+
+    const response = saved(page);
+    await moveMenu(page, 'flour (tbsp)').selectOption({ label: 'Baking & Spices' });
+    // The choice belongs to the ingredient, so both rows move
+    await expect(section(page, 'Baking & Spices').getByRole('listitem')).toHaveCount(2);
+    await expect(moveMenu(page, 'flour (tbsp)')).toBeFocused();
+    await response;
+
+    await page.reload();
+    await expect(section(page, 'Baking & Spices').getByRole('listitem')).toHaveCount(2);
+});
+
+test('a move that cannot be saved is undone', async ({ page }) => {
+    await openGroceries(page, [{ name: 'milk' }]);
+    await page.route(/\/grocery-sections\/items\//, route => route.fulfill({ status: 500, json: { error: 'x' } }));
+    await moveMenu(page, 'milk').selectOption({ label: 'Dairy' });
+    await expect(page.getByRole('alert')).toContainText("Couldn't move milk.");
+    await expect(itemIn(page, 'Miscellaneous', 'milk')).toBeVisible();
+});
+
+test('grocery sections can be added, renamed, reordered and deleted', async ({ page }) => {
+    await openGroceries(page, [{ name: 'milk' }]);
+    await moveMenu(page, 'milk').selectOption({ label: 'Dairy' });
+    await expect(itemIn(page, 'Dairy', 'milk')).toBeVisible();
+    await link(page, 'Edit sections').click();
+
+    await field(page, 'Section name 2').fill('Fridge');
+    await button(page, 'Move Fridge up').click();
+    await button(page, '+ Add section').click();
+    await expect(field(page, 'Section name 11')).toBeFocused();
+    await field(page, 'Section name 11').fill('fridge');
+    await button(page, 'Save Sections').click();
+    await expect(page.getByRole('alert')).toContainText('same name');
+    await field(page, 'Section name 11').fill('Snacks');
+
+    await link(page, 'Recipes').click();
+    await button(page.getByRole('dialog'), 'Keep editing').click();
+
+    await button(page, 'Delete Produce').click();
+    await button(page, 'Save Sections').click();
+    await expect(page.getByRole('dialog')).toContainText('"Produce"');
+    await button(page, 'Delete and save').click();
+
+    await expect(page.getByText('Sections saved')).toBeVisible();
+    await expect(itemIn(page, 'Fridge', 'milk')).toBeVisible();
+    await expect(section(page, 'Produce')).toHaveCount(0);
+    const names = await page.getByRole('main').getByRole('heading', { level: 2 }).allTextContents();
+    expect(names[0]).toBe('Fridge');
+    expect(names.slice(-2)).toEqual(['Snacks', 'Miscellaneous']);
+});
+
+test('the grocery list prints in columns', async ({ page }) => {
+    await openGroceries(page, Array.from({ length: 30 }, (_, i) => ({ name: `item ${i + 1}` })));
+    await page.setViewportSize({ width: 720, height: 960 }); // about the width of a printed page
+    await page.emulateMedia({ media: 'print' });
+
+    await expect(page.getByTestId('sections')).toHaveCSS('column-count', '3');
+    await expect(section(page, 'Miscellaneous')).toBeVisible();
+    await expect(section(page, 'Dairy')).toBeHidden(); // empty
+    await expect(page.getByRole('combobox').first()).toBeHidden();
+    const lefts = await section(page, 'Miscellaneous').getByRole('listitem')
+        .evaluateAll(items => items.map(item => Math.round(item.getBoundingClientRect().left)));
+    expect(new Set(lefts).size).toBeGreaterThan(1);
 });

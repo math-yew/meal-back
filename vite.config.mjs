@@ -28,6 +28,6 @@ export default defineConfig({
         port: 5173,
         strictPort: true,
         fs: { allow: ['.', '../shared', '../node_modules'] },
-        proxy: { '/auth': api, '/recipes': api, '/meal-plans': api }
+        proxy: { '/auth': api, '/recipes': api, '/meal-plans': api, '/grocery-sections': api }
     }
 });

@@ -15,6 +15,11 @@ const listPlans = async (agent) =>
     (await agent.get('/meal-plans').expect(200)).body
         .map(p => ({ name: p.name, recipes: p.Recipes.map(r => r.title).sort() }));
 
+// Without the ids, which grocery-sections.test.js covers
+const groceries = async (agent, planId) =>
+    (await agent.get(`/meal-plans/${planId}/grocery-list`).expect(200)).body
+        .map(({ ingredient_id, section_id, ...item }) => item);
+
 test('every meal plan route requires login', async () => {
     const anon = request(app);
     await anon.get('/meal-plans').expect(401);
@@ -89,7 +94,7 @@ test('the grocery list totals matching units and keeps different units apart', a
     await createRecipe(agent, 'Not in the plan', [{ name: 'caviar', amount: '1' }]);
 
     const id = await createPlan(agent, 'Week', [bread, cake, roux]);
-    const { body } = await agent.get(`/meal-plans/${id}/grocery-list`).expect(200);
+    const body = await groceries(agent, id);
 
     const key = item => `${item.name} ${item.unit}`;
     assert.deepEqual(body.sort((a, b) => key(a).localeCompare(key(b))), [
@@ -107,6 +112,6 @@ test('grocery list thirds add up to a whole', async () => {
         ids.push(await createRecipe(agent, title, [{ name: 'milk', amount: 0.33, unit: 'cups' }]));
     }
     const id = await createPlan(agent, 'Week', ids);
-    const { body } = await agent.get(`/meal-plans/${id}/grocery-list`).expect(200);
+    const body = await groceries(agent, id);
     assert.deepEqual(body, [{ name: 'milk', amount: 1, unit: 'cups' }]);
 });

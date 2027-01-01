@@ -12,7 +12,8 @@ const ROUTES = [
     [/^\/meal-lists$/, 'lists'],
     [/^\/meal-lists\/new$/, 'list-new'],
     [/^\/meal-lists\/(\d+)\/edit$/, 'list-edit'],
-    [/^\/meal-lists\/(\d+)\/groceries$/, 'groceries']
+    [/^\/meal-lists\/(\d+)\/groceries$/, 'groceries'],
+    [/^\/meal-lists\/(\d+)\/sections$/, 'sections']
 ];
 export const findRoute = (path) => {
     for (const [regex, page] of ROUTES) {

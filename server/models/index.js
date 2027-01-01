@@ -44,7 +44,25 @@ const MealPlan = sequelize.define('MealPlan', {
 const MealPlanRecipe = sequelize.define('MealPlanRecipe', {
 }, { tableName: 'meal_plan_recipes', timestamps: false });
 
+// A user's grocery list sections, in display order
+const GrocerySection = sequelize.define('GrocerySection', {
+  name: { type: DataTypes.STRING(50), allowNull: false },
+  position: { type: DataTypes.INTEGER, allowNull: false }
+}, { tableName: 'grocery_sections', timestamps: false });
+
+// The section a user chose for an ingredient. No row means Miscellaneous.
+const IngredientSection = sequelize.define('IngredientSection', {
+  user_id: { type: DataTypes.INTEGER, primaryKey: true },
+  ingredient_id: { type: DataTypes.INTEGER, primaryKey: true },
+  section_id: { type: DataTypes.INTEGER, allowNull: false }
+}, { tableName: 'ingredient_sections', timestamps: false });
+
 // --- NEW ASSOCIATIONS ---
+User.hasMany(GrocerySection, { foreignKey: { name: 'user_id', allowNull: false }, onDelete: 'CASCADE' });
+IngredientSection.belongsTo(User, { foreignKey: 'user_id', onDelete: 'CASCADE' });
+IngredientSection.belongsTo(Ingredient, { foreignKey: 'ingredient_id', onDelete: 'CASCADE' });
+IngredientSection.belongsTo(GrocerySection, { foreignKey: 'section_id', onDelete: 'CASCADE' });
+
 User.hasMany(MealPlan, { foreignKey: 'user_id' });
 MealPlan.belongsTo(User, { foreignKey: 'user_id' });
 
@@ -69,4 +87,4 @@ Recipe.belongsTo(User, { foreignKey: 'user_id' });
 // Don't add Recipe.belongsToMany(Ingredient): it would replace RecipeIngredient's id with a
 // (recipe, ingredient) key, so a recipe could not list the same ingredient twice.
 
-module.exports = { sequelize, User, Recipe, Ingredient, Unit, Modifier, RecipeIngredient, MealPlan, MealPlanRecipe };
+module.exports = { sequelize, User, Recipe, Ingredient, Unit, Modifier, RecipeIngredient, MealPlan, MealPlanRecipe, GrocerySection, IngredientSection };

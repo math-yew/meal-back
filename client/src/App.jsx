@@ -15,6 +15,7 @@ import MealPlanList from './pages/meal-lists/MealPlanList.jsx';
 import MealPlanForm from './pages/meal-lists/MealPlanForm.jsx';
 import EditMealPlan from './pages/meal-lists/EditMealPlan.jsx';
 import GroceryList from './pages/meal-lists/GroceryList.jsx';
+import EditSections from './pages/meal-lists/EditSections.jsx';
 
 const App = () => {
     const [user, setUser] = useState(null);
@@ -92,6 +93,7 @@ const Page = ({ path }) => {
         case 'list-new': return <MealPlanForm />;
         case 'list-edit': return <EditMealPlan id={id} />;
         case 'groceries': return <GroceryList id={id} />;
+        case 'sections': return <EditSections id={id} />;
     }
 };
 

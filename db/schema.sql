@@ -84,3 +84,25 @@ CREATE TABLE `meal_plan_recipes` (
   CONSTRAINT `fk_mpr_plan` FOREIGN KEY (`meal_plan_id`) REFERENCES `meal_plans` (`id`) ON DELETE CASCADE,
   CONSTRAINT `fk_mpr_recipe` FOREIGN KEY (`recipe_id`) REFERENCES `recipes` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+
+CREATE TABLE `grocery_sections` (
+  `id` int NOT NULL AUTO_INCREMENT,
+  `user_id` int NOT NULL,
+  `name` varchar(50) NOT NULL,
+  `position` int NOT NULL,
+  PRIMARY KEY (`id`),
+  KEY `fk_gs_user` (`user_id`),
+  CONSTRAINT `fk_gs_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+
+CREATE TABLE `ingredient_sections` (
+  `user_id` int NOT NULL,
+  `ingredient_id` int NOT NULL,
+  `section_id` int NOT NULL,
+  PRIMARY KEY (`user_id`,`ingredient_id`),
+  KEY `fk_is_ingredient` (`ingredient_id`),
+  KEY `fk_is_section` (`section_id`),
+  CONSTRAINT `fk_is_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_is_ingredient` FOREIGN KEY (`ingredient_id`) REFERENCES `ingredients` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_is_section` FOREIGN KEY (`section_id`) REFERENCES `grocery_sections` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
